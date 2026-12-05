@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070b12" />
+  <title>VitalX v2.2 — Companion &amp; Live Command Center</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="connDot"></span>
+      <h1>VITALX</h1>
+      <span class="tag">v2.2 TINYML</span>
+      <span class="status-pill" id="connStatus">DISCONNECTED</span>
+    </div>
+
+    <div class="conn-actions">
+      <button class="btn btn-primary" id="btnBleConnect">Connect BLE</button>
+      <button class="btn desktop-only" id="btnSerialConnect" title="USB-C Web Serial failsafe (115200 baud, DTR=1 RTS=0)">USB Serial</button>
+      <button class="btn btn-purple" id="btnDemoReplay">Demo Replay</button>
+      <label class="btn desktop-only" for="csvReplayInput" style="cursor:pointer;">Load CSV</label>
+      <input type="file" id="csvReplayInput" accept=".csv,text/csv" style="display:none;" />
+      <button class="btn" id="btnAudioToggle">Audio: Locked</button>
+      <button class="btn btn-emerald" id="btnRecordToggle">Start Rec</button>
+      <button class="btn" id="btnModeToggle" title="Switch layout mode">Layout: Auto</button>
+    </div>
+  </header>
+
+  <div class="audio-banner" id="audioBanner">
+    <span>iPhone Bluefy / Safari requires one tap to unlock recovery chimes &amp; countdown beeps.</span>
+    <button class="btn btn-amber" id="btnUnlockAudioBanner">Unlock Audio Chimes</button>
+  </div>
+
+  <div class="status-toast hidden" id="statusToast" role="status" aria-live="polite"></div>
+
+  <main class="app-shell">
+    <!-- LEFT COLUMN: THUMB-FRIENDLY WORKOUT CONTROLLER + 240x240 TFT MIRROR -->
+    <section class="left-col">
+      <div class="card hero-card">
+        <div class="state-badge" id="heroStateBadge">NONE</div>
+        <div class="hero-main-value" id="heroMainVal">--</div>
+        <div class="hero-sub" id="heroSubText">Connect VITALX_Watch or start Demo Replay</div>
+
+        <div class="ex-toggle">
+          <button class="btn ex-btn active" id="btnExPull" data-cmd="U">PULL-UP (U)</button>
+          <button class="btn ex-btn" id="btnExPush" data-cmd="P">PUSH-UP (P)</button>
+        </div>
+
+        <div class="primary-action-grid">
+          <button class="btn btn-coral big-touch-btn" id="btnCmdExer" data-cmd="E">START SET (E)</button>
+          <button class="btn btn-amber big-touch-btn" id="btnCmdReco" data-cmd="R">FINISH &rarr; REST (R)</button>
+          <button class="btn btn-emerald big-touch-btn" id="btnCmdStop" data-cmd="S">READY / REST (S)</button>
+          <button class="btn big-touch-btn" id="btnCmdTare" data-cmd="T">RESET SESSION (T)</button>
+        </div>
+
+        <div class="sqi-diag" id="sqiDiagBox">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong id="sqiBadge" style="font-family:var(--font-mono);font-size:0.82rem;">NO CONTACT</strong>
+            <span id="sqiNumText" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--muted);">SQI 0% · PI 0.00%</span>
+          </div>
+          <div class="sqi-bar-bg"><div class="sqi-bar-fill" id="sqiBarFill"></div></div>
+          <div id="sqiHintText" style="font-size:0.78rem;color:var(--muted);text-align:left;">
+            Wear snug on inner forearm (2–3 cm above wrist crease).
+          </div>
+        </div>
+      </div>
+
+      <!-- 240x240 ST7789 Watchface Mirror / Simulator -->
+      <div class="card desktop-only">
+        <div class="card-header">
+          <span class="card-title">ST7789 240&times;240 Watchface Mirror</span>
+          <span style="font-family:var(--font-mono);font-size:0.74rem;color:var(--muted);" id="tftModeLabel">LIVE SYNC</span>
+        </div>
+        <div class="tft-wrap">
+          <canvas id="tftMirror" width="240" height="240"></canvas>
+          <span style="font-size:0.76rem;color:var(--muted);">Mirrors exact ESP32-S3 GFXcanvas16 state layout</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: LIVE COMMAND CENTER DASHBOARD -->
+    <section class="right-col">
+      <!-- Replay Transport Bar -->
+      <div class="replay-bar hidden" id="replayBar">
+        <strong style="font-family:var(--font-mono);font-size:0.82rem;color:#e9d5ff;">REPLAY</strong>
+        <button class="btn btn-purple" id="btnReplayPlayPause">Pause</button>
+        <select id="selReplaySpeed" style="padding:6px 8px;border-radius:8px;background:#090e18;border:1px solid var(--border);">
+          <option value="1">1x</option>
+          <option value="2">2x</option>
+          <option value="5" selected>5x</option>
+          <option value="10">10x</option>
+        </select>
+        <input type="range" id="replayScrub" min="0" max="100" value="0" />
+        <span id="replayTimeLbl" style="font-family:var(--font-mono);font-size:0.78rem;color:var(--muted);">0 / 0</span>
+        <button class="btn" id="btnReplayClose">Exit</button>
+      </div>
+
+      <!-- Live KPI Strip -->
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Heart Rate</div>
+          <div class="kpi-val" style="color:var(--coral);"><span id="kpiBpm">--</span><span class="kpi-unit">BPM</span></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">HRV RMSSD</div>
+          <div class="kpi-val" style="color:var(--emerald);"><span id="kpiHrv">--</span><span class="kpi-unit">ms</span></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">SpO2</div>
+          <div class="kpi-val" style="color:var(--cyan);"><span id="kpiSpo2">--</span><span class="kpi-unit">%</span></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">CleanPeak / HRR</div>
+          <div class="kpi-val" style="color:var(--amber);"><span id="kpiPeak">--</span><span class="kpi-unit" id="kpiHrrUnit">bpm</span></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">TinyML Rest</div>
+          <div class="kpi-val" style="color:var(--purple);"><span id="kpiMlRest">--</span><span class="kpi-unit">s</span></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">CV Drift / TUT</div>
+          <div class="kpi-val"><span id="kpiDrift">0.0</span><span class="kpi-unit" id="kpiTutUnit">· 0s</span></div>
+        </div>
+      </div>
+
+      <!-- Real-Time Telemetry Charts -->
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Heart Rate &amp; Recovery Curve</span>
+            <span style="font-family:var(--font-mono);font-size:0.74rem;color:var(--coral);" id="chartHrMeta">Peak: -- · HRR30: -- · HRR60: --</span>
+          </div>
+          <canvas id="chartHr" class="chart-canvas"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">HRV (Malik-20% RMSSD) &amp; SQI %</span>
+            <span style="font-family:var(--font-mono);font-size:0.74rem;color:var(--emerald);" id="chartSqiMeta">SQI: --% · PI: --%</span>
+          </div>
+          <canvas id="chartSqi" class="chart-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- TinyML Single-Subject Set Tagging & CSV Dataset Exporter -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">TinyML Set Tagger &amp; CSV Dataset Recorder</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="status-pill" id="recCountPill">0 pkts · 0 sets</span>
+            <button class="btn btn-emerald" id="btnExportSets">Export Sets CSV</button>
+            <button class="btn" id="btnExportTelemetry">Export Stream CSV</button>
+          </div>
+        </div>
+
+        <div class="set-tag-hint" id="setTagHint">
+          Complete Set 1 (E &rarr; R) with CleanPeak &ge; 85 BPM, save Set 1 baseline reps, then log Set k&rsquo;s outcome after Set k+1.
+        </div>
+
+        <div class="tag-form-grid">
+          <div class="field">
+            <label for="inpRepsDone">Reps Completed (Next Set / Baseline)</label>
+            <input type="number" id="inpRepsDone" min="1" max="100" value="10" />
+          </div>
+          <div class="field">
+            <label for="inpRpe">RPE (5–10)</label>
+            <input type="number" id="inpRpe" min="5" max="10" step="1" value="8" />
+          </div>
+          <div class="field">
+            <label for="selReady">Ready After Rest? (Next Set)</label>
+            <select id="selReady">
+              <option value="1" selected>Yes — Held Reps</option>
+              <option value="0">No — Fatigued / Dropped</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="inpRestOverride">Actual Rest Taken (s)</label>
+            <input type="number" id="inpRestOverride" min="30" max="240" value="90" />
+          </div>
+          <button class="btn btn-primary" id="btnSaveSetTag" style="min-height:42px;">Log Set Outcome</button>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Ex</th>
+                <th>TUT</th>
+                <th>Peak</th>
+                <th>HRR30</th>
+                <th>HRR60</th>
+                <th>MLRest</th>
+                <th>RestTaken</th>
+                <th>Reps</th>
+                <th>Ret%</th>
+                <th>RPE</th>
+                <th>SQI</th>
+              </tr>
+            </thead>
+            <tbody id="setsTableBody">
+              <tr><td colspan="12" style="color:var(--muted);text-align:center;">No sets logged yet. Complete Set 1 (E &rarr; R), save Set 1 baseline reps, then log Set k&rsquo;s outcome after Set k+1.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

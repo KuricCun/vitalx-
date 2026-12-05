@@ -1,0 +1,5 @@
+# Optional accelerated ML dependencies (ml/ scripts also run with zero external deps via pure-Python fallback)
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+matplotlib>=3.8.0
