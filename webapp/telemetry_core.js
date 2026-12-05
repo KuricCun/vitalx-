@@ -297,8 +297,11 @@ export function stepSetTagging(tagState, pkt) {
       }
       if (pkt.mlRest > 0) ar.mlRest = pkt.mlRest;
       ar.cvDrift = pkt.cvDrift;
-      ar.sqiSum += pkt.sqi;
-      ar.sqiCount += 1;
+      // Exclude initial 3s wake-up discard transient (SQI=15) from recovery SQI average
+      if (elapsedSec >= 3) {
+        ar.sqiSum += pkt.sqi;
+        ar.sqiCount += 1;
+      }
       const amp = ar.cleanPeak - tagState.hrRestEst;
       const fracRec = amp > 10 ? (ar.cleanPeak - pkt.bpm) / amp : 1;
       if (

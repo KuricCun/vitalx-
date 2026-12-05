@@ -454,7 +454,7 @@ private:
         // pulses (PI = 1.4%..4.2%) are not penalized as DC baseline drift.
         float dcDriftExcursion = fmaxf(0.0f, dcRangePct - 0.90f * piCap);
         float sDc   = clampf(1.0f - (dcDriftExcursion / 2.2f), 0.0f, 1.0f) * 35.0f;
-        float sPi   = clampf((piPct - 0.02f) / 0.28f, 0.0f, 1.0f) * 25.0f;
+        float sPi   = clampf((piPct - 0.02f) / 0.18f, 0.0f, 1.0f) * 25.0f;
         float sYin  = clampf((out_.yinConf - 0.35f) / 0.50f, 0.0f, 1.0f) * 25.0f;
         float sDual = 0.0f;
         if (corr >= 0.72f && arterialROk) {
@@ -512,7 +512,9 @@ private:
         }
 
         // First-minimum-below-threshold search prevents half-rate (2T) subharmonic locking!
-        const float YIN_THRESH = 0.22f;
+        // Raised to 0.32f for low-PI (0.08..0.15%) forearm PPG so fundamental is caught
+        // before the global-min fallback can jump to the 2T subharmonic.
+        const float YIN_THRESH = 0.32f;
         int bestTau = -1;
         for (int tau = YIN_LAG_MIN; tau <= YIN_LAG_MAX; ++tau) {
             if (cmndf[tau] < YIN_THRESH) {
@@ -533,9 +535,24 @@ private:
                     bestTau = tau;
                 }
             }
-            if (minVal > 0.42f) {
+            if (minVal > 0.45f) {
                 out_.yinConf = 0.0f;
                 return;
+            }
+            // Octave-up subharmonic guard: if bestTau/2 is also a clear dip, prefer fundamental!
+            if (bestTau >= 2 * YIN_LAG_MIN) {
+                int halfCenter = bestTau / 2;
+                int halfBest = halfCenter;
+                float halfMin = cmndf[halfCenter];
+                for (int t = halfCenter - 2; t <= halfCenter + 2; ++t) {
+                    if (t >= YIN_LAG_MIN && t <= YIN_LAG_MAX && cmndf[t] < halfMin) {
+                        halfMin = cmndf[t];
+                        halfBest = t;
+                    }
+                }
+                if (halfMin < 0.42f && halfMin <= minVal + 0.14f) {
+                    bestTau = halfBest;
+                }
             }
         }
 

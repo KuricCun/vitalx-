@@ -201,7 +201,7 @@ class _SpecDspDriver:
             pi_cap = self._clamp(pi, 0.0, 5.0)
             dc_drift_excursion = max(0.0, dc_range - 0.90 * pi_cap)
             s_dc = self._clamp(1.0 - dc_drift_excursion / 2.2, 0.0, 1.0) * 35.0
-            s_pi = self._clamp((pi - 0.02) / 0.28, 0.0, 1.0) * 25.0
+            s_pi = self._clamp((pi - 0.02) / 0.18, 0.0, 1.0) * 25.0
             s_yin = self._clamp((self.yin_conf - 0.35) / 0.50, 0.0, 1.0) * 25.0
             s_dual = 15.0 if (corr >= 0.72 and art_r_ok) else (8.0 if (corr >= 0.45 and 0.20 <= ratio_r <= 1.05) else 0.0)
             sqi_now = (s_dc + s_pi + s_yin + s_dual) * (0.25 if (saturated or ac_surge) else 1.0)
@@ -258,7 +258,7 @@ class _SpecDspDriver:
             cmndf[tau] = (ss * tau / run_sum) if run_sum > 1e-6 else 1.0
         best_tau = -1
         for tau in range(self.YIN_LAG_MIN, self.YIN_LAG_MAX + 1):
-            if cmndf[tau] < 0.22:
+            if cmndf[tau] < 0.32:
                 while tau + 1 <= self.YIN_LAG_MAX and cmndf[tau + 1] < cmndf[tau]:
                     tau += 1
                 best_tau = tau

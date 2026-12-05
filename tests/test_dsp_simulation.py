@@ -235,7 +235,7 @@ class DspSim:
 
         dc_drift_excursion = max(0.0, dc_range - 0.90 * pi_cap)
         s_dc = clampf(1.0 - dc_drift_excursion / 2.2, 0.0, 1.0) * 35.0
-        s_pi = clampf((pi - 0.02) / 0.28, 0.0, 1.0) * 25.0
+        s_pi = clampf((pi - 0.02) / 0.18, 0.0, 1.0) * 25.0
         s_yin = clampf((self.yin_conf - 0.35) / 0.50, 0.0, 1.0) * 25.0
         s_dual = 0.0
         if corr >= 0.72 and art_r_ok:
@@ -274,7 +274,7 @@ class DspSim:
 
         best_tau = -1
         for tau in range(self.YIN_LAG_MIN, self.YIN_LAG_MAX + 1):
-            if cmndf[tau] < 0.22:
+            if cmndf[tau] < 0.32:
                 while tau + 1 <= self.YIN_LAG_MAX and cmndf[tau + 1] < cmndf[tau]:
                     tau += 1
                 best_tau = tau
@@ -286,9 +286,19 @@ class DspSim:
                 if cmndf[tau] < min_v:
                     min_v = cmndf[tau]
                     best_tau = tau
-            if min_v > 0.42:
+            if min_v > 0.45:
                 self.yin_conf = 0.0
                 return
+            if best_tau >= 2 * self.YIN_LAG_MIN:
+                half_c = best_tau // 2
+                half_best = half_c
+                half_min = cmndf[half_c]
+                for t_cand in range(max(self.YIN_LAG_MIN, half_c - 2), min(self.YIN_LAG_MAX, half_c + 2) + 1):
+                    if cmndf[t_cand] < half_min:
+                        half_min = cmndf[t_cand]
+                        half_best = t_cand
+                if half_min < 0.42 and half_min <= min_v + 0.14:
+                    best_tau = half_best
 
         tau_ref = float(best_tau)
         if self.YIN_LAG_MIN < best_tau < self.YIN_LAG_MAX:

@@ -104,6 +104,8 @@ public:
         currentHrRest_      = sessionStartHrRest_;
         sessionHrAnchored_  = false;
         cvDrift_            = 0.0f;
+        lastHrRestUpdateMs_ = 0;
+        recoCooldownUntilMs_ = 0;
 
         exerStartMs_       = 0;
         recoStartMs_       = 0;
@@ -184,6 +186,9 @@ public:
                 return true;
 
             case 'S':
+                if (state_ == STATE_RECO) {
+                    recoCooldownUntilMs_ = nowMs + 15000u;
+                }
                 state_ = STATE_REST;
                 restRemainingSec_ = 0;
                 latchedTotalRestSec_ = 0;
@@ -196,6 +201,8 @@ public:
                 setIndex_ = 0;
                 cvDrift_ = 0.0f;
                 sessionHrAnchored_ = false;
+                lastHrRestUpdateMs_ = 0;
+                recoCooldownUntilMs_ = 0;
                 if (state_ == STATE_RECO || state_ == STATE_EXER) {
                     state_ = STATE_REST;
                 }
@@ -258,19 +265,23 @@ public:
             state_ = STATE_REST;
         }
 
-        const bool isClean = (!dsp.motionActive && dsp.sqi >= 60.0f && dsp.bpm >= 42 && dsp.bpm <= 198);
+        const bool isClean = (!dsp.motionActive && dsp.sqi >= 50.0f && dsp.bpm >= 42 && dsp.bpm <= 198);
 
         switch (state_) {
             case STATE_REST: {
                 restRemainingSec_ = 0;
-                // Update resting HR & CVDrift only on clean, quiet REST signal
-                if (isClean && dsp.bpm >= 48 && dsp.bpm <= 98) {
+                // Update resting HR & CVDrift at 1 Hz (not 50 Hz!) after post-RECO cooldown
+                // so residual post-set HR never causes CVDrift to spike +20 BPM in a few seconds.
+                bool cooldownOver = !isBeforeDeadline(nowMs, recoCooldownUntilMs_);
+                bool tick1Hz = (lastHrRestUpdateMs_ == 0u || (int32_t)(nowMs - lastHrRestUpdateMs_) >= 1000);
+                if (isClean && cooldownOver && tick1Hz && dsp.bpm >= 48 && dsp.bpm <= 98) {
+                    lastHrRestUpdateMs_ = nowMs;
                     if (!sessionHrAnchored_) {
                         sessionStartHrRest_ = (float)dsp.bpm;
                         currentHrRest_ = (float)dsp.bpm;
                         sessionHrAnchored_ = true;
                     } else {
-                        currentHrRest_ = 0.985f * currentHrRest_ + 0.015f * (float)dsp.bpm;
+                        currentHrRest_ = 0.96f * currentHrRest_ + 0.04f * (float)dsp.bpm;
                         cvDrift_ = clampf(currentHrRest_ - sessionStartHrRest_, -5.0f, 35.0f);
                     }
                 }
@@ -335,6 +346,7 @@ public:
 
                 if (restRemainingSec_ == 0 && elapsedSec >= 10) {
                     state_ = STATE_REST;
+                    recoCooldownUntilMs_ = nowMs + 15000u;
                     restSource_ = REST_SRC_NONE;
                     setToast("READY - NEXT SET", nowMs, 2500);
                 }
@@ -590,10 +602,12 @@ private:
     ExerciseType exType_;
     int          setIndex_;
 
-    float sessionStartHrRest_;
-    float currentHrRest_;
-    bool  sessionHrAnchored_;
-    float cvDrift_;
+    float    sessionStartHrRest_;
+    float    currentHrRest_;
+    bool     sessionHrAnchored_;
+    float    cvDrift_;
+    uint32_t lastHrRestUpdateMs_;
+    uint32_t recoCooldownUntilMs_;
 
     uint32_t exerStartMs_;
     uint32_t recoStartMs_;
