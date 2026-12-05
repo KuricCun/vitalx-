@@ -158,6 +158,8 @@ const el = {
   btnUnlockAudioBanner: $('btnUnlockAudioBanner'),
   statusToast: $('statusToast'),
 
+  heroCard: $('heroCard'),
+  heroProgressFill: $('heroProgressFill'),
   heroStateBadge: $('heroStateBadge'),
   heroMainVal: $('heroMainVal'),
   heroSubText: $('heroSubText'),
@@ -260,8 +262,13 @@ function setConnStatus(type, label) {
     el.connDot.style.background = 'var(--muted)';
     el.tftModeLabel.textContent = 'IDLE';
   }
-  el.btnBleConnect.textContent = type === 'ble' ? 'Disconnect BLE' : 'Connect BLE';
-  el.btnSerialConnect.textContent = type === 'serial' ? 'Disconnect USB' : 'USB Serial';
+  const setBtnLabel = (btn, text) => {
+    const lbl = btn?.querySelector?.('.btn-label');
+    if (lbl) lbl.textContent = text;
+    else if (btn) btn.textContent = text;
+  };
+  setBtnLabel(el.btnBleConnect, type === 'ble' ? 'Disconnect BLE' : 'Connect BLE');
+  setBtnLabel(el.btnSerialConnect, type === 'serial' ? 'Disconnect USB' : 'USB Serial');
 }
 
 async function sendWatchCommand(cmd) {
@@ -572,26 +579,45 @@ function renderUI(pkt) {
   // Hero card
   el.heroStateBadge.textContent = pkt.state;
   el.heroStateBadge.className = `state-badge ${pkt.state}`;
+  if (el.heroCard) {
+    el.heroCard.classList.remove('state-REST', 'state-EXER', 'state-RECO', 'state-NONE');
+    el.heroCard.classList.add(`state-${pkt.state}`);
+  }
 
   if (pkt.state === 'RECO') {
     el.heroMainVal.textContent = `${pkt.restSec}s`;
-    el.heroMainVal.style.color = pkt.restSec <= 10 ? 'var(--emerald)' : 'var(--amber)';
+    el.heroMainVal.style.color = pkt.restSec <= 10 ? 'var(--emerald-hi)' : 'var(--amber-hi)';
     const mlTag = pkt.mlRest > 0 ? ` · TinyML Target ${pkt.mlRest}s` : ' · Base Checkpoint';
     el.heroSubText.textContent = `${pkt.bpm > 0 ? pkt.bpm : '--'} BPM · Peak ${pkt.cleanPeak || '--'}${mlTag}`;
+    if (el.heroProgressFill) {
+      const total = Math.max(pkt.mlRest || 90, pkt.restSec, 45);
+      const pct = Math.max(0, Math.min(100, (1 - pkt.restSec / total) * 100));
+      el.heroProgressFill.style.width = `${pct.toFixed(1)}%`;
+      el.heroProgressFill.style.background = pkt.restSec <= 10 ? 'var(--emerald)' : 'var(--amber)';
+    }
   } else if (pkt.state === 'EXER') {
     const m = String(Math.floor(pkt.tut / 60)).padStart(2, '0');
     const s = String(pkt.tut % 60).padStart(2, '0');
     el.heroMainVal.textContent = `${m}:${s}`;
-    el.heroMainVal.style.color = 'var(--coral)';
+    el.heroMainVal.style.color = 'var(--coral-hi)';
     el.heroSubText.textContent = pkt.bpm > 0
       ? `ACTIVE ${pkt.exType} · HR ${pkt.bpm} BPM`
       : `ACTIVE ${pkt.exType} · PPG STANDBY`;
+    if (el.heroProgressFill) {
+      const pct = Math.max(6, Math.min(100, (pkt.tut / 60) * 100));
+      el.heroProgressFill.style.width = `${pct.toFixed(1)}%`;
+      el.heroProgressFill.style.background = 'var(--coral)';
+    }
   } else {
     el.heroMainVal.textContent = pkt.bpm > 0 ? `${pkt.bpm}` : '--';
     el.heroMainVal.style.color = 'var(--text)';
     el.heroSubText.textContent = pkt.state === 'REST'
       ? `READY · ${pkt.exType} · HRV ${pkt.hrv.toFixed(0)} ms`
       : 'Wear snug on inner forearm (2–3 cm above wrist crease)';
+    if (el.heroProgressFill) {
+      el.heroProgressFill.style.width = pkt.state === 'REST' ? `${Math.min(100, pkt.sqi)}%` : '0%';
+      el.heroProgressFill.style.background = 'var(--emerald)';
+    }
   }
 
   if (pkt.exType === 'PULLUP') {
@@ -784,16 +810,16 @@ function renderTftMirror(pkt) {
 
 function renderCharts() {
   drawLineChart(el.chartHr, [
-    { key: 'bpm', color: '#f43f5e', min: 45, max: 195 },
+    { key: 'bpm', color: '#f43f5e', fillTop: 'rgba(244, 63, 94, 0.24)', min: 45, max: 195 },
     { key: 'cleanPeak', color: '#f59e0b', min: 45, max: 195, dashed: true },
-  ]);
+  ], [60, 100, 140, 180]);
   drawLineChart(el.chartSqi, [
-    { key: 'hrv', color: '#10b981', min: 0, max: 120 },
+    { key: 'hrv', color: '#10b981', fillTop: 'rgba(16, 185, 129, 0.22)', min: 0, max: 120 },
     { key: 'sqi', color: '#22d3ee', min: 0, max: 100 },
-  ]);
+  ], [25, 50, 75, 100]);
 }
 
-function drawLineChart(canvas, seriesList) {
+function drawLineChart(canvas, seriesList, yTicks = []) {
   if (!canvas) return;
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
@@ -805,38 +831,106 @@ function drawLineChart(canvas, seriesList) {
 
   const w = rect.width;
   const h = rect.height;
-  ctx.fillStyle = '#090e18';
+  const padL = 34;
+  const padR = 12;
+  const padT = 12;
+  const padB = 14;
+  const plotW = Math.max(20, w - padL - padR);
+  const plotH = Math.max(20, h - padT - padB);
+
+  ctx.fillStyle = '#060910';
   ctx.fillRect(0, 0, w, h);
 
-  // Grid lines
-  ctx.strokeStyle = '#1a2538';
-  ctx.lineWidth = 1;
-  for (let i = 1; i <= 3; i++) {
-    const y = (h / 4) * i;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  // Horizontal dashed grid lines + Y-axis labels
+  const primary = seriesList[0];
+  ctx.font = '600 10px "JetBrains Mono", monospace';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const ticks = yTicks.length ? yTicks : [
+    Math.round(primary.min + (primary.max - primary.min) * 0.25),
+    Math.round(primary.min + (primary.max - primary.min) * 0.5),
+    Math.round(primary.min + (primary.max - primary.min) * 0.75),
+  ];
+
+  for (const val of ticks) {
+    const norm = (val - primary.min) / (primary.max - primary.min);
+    const y = padT + (1 - norm) * plotH;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+    ctx.fillText(String(val), padL - 6, y);
   }
 
   const pts = appState.history;
-  if (pts.length < 2) return;
+  if (pts.length < 2) {
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.font = '500 12px "Barlow", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Streaming telemetry buffer — connect watch or launch Demo Replay', w / 2, h / 2);
+    return;
+  }
 
   for (const s of seriesList) {
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = 2;
-    ctx.setLineDash(s.dashed ? [5, 4] : []);
-    ctx.beginPath();
-    let started = false;
+    const coords = [];
     for (let i = 0; i < pts.length; i++) {
       const val = pts[i][s.key];
       if (!val || val <= 0) continue;
-      const x = (i / (pts.length - 1)) * (w - 12) + 6;
+      const x = padL + (i / (pts.length - 1)) * plotW;
       const norm = Math.max(0, Math.min(1, (val - s.min) / (s.max - s.min)));
-      const y = h - 10 - norm * (h - 20);
-      if (!started) { ctx.moveTo(x, y); started = true; }
-      else ctx.lineTo(x, y);
+      const y = padT + (1 - norm) * plotH;
+      coords.push({ x, y });
     }
+    if (coords.length < 2) continue;
+
+    // Subtle OLED gradient area fill for primary curves
+    if (s.fillTop) {
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+      grad.addColorStop(0, s.fillTop);
+      grad.addColorStop(1, 'rgba(6, 9, 16, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(coords[0].x, padT + plotH);
+      for (const p of coords) ctx.lineTo(p.x, p.y);
+      ctx.lineTo(coords[coords.length - 1].x, padT + plotH);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Crisp stroke line
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.dashed ? 1.75 : 2.25;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash(s.dashed ? [5, 4] : []);
+    ctx.beginPath();
+    coords.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Live glowing endpoint beacon on non-dashed curves
+    if (!s.dashed) {
+      const last = coords[coords.length - 1];
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = 0.25;
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  ctx.setLineDash([]);
 }
 
 // ============================================================================
@@ -1173,3 +1267,25 @@ renderTftMirror({
   bpm: 0, hrv: 0, spo2: 0, pi: 0, state: 'NONE', restSec: 0,
   exType: 'PULLUP', tut: 0, cleanPeak: 0, hrr30: 0, hrr60: 0, cvDrift: 0, sqi: 0, mlRest: 0,
 });
+renderCharts();
+
+// Optional instant live demo preview when opened with ?demo=1
+if (new URLSearchParams(window.location.search).get('demo') === '1') {
+  appState.replaySpeed = 2;
+  if (el.selReplaySpeed) el.selReplaySpeed.value = '2';
+  startReplay(generateDemoReplaySession()).then(() => {
+    // Pre-roll to recovery curve onset so charts & watchface look alive immediately
+    const preIdx = Math.min(155, Math.max(0, appState.replayFrames.length - 1));
+    if (preIdx > 0) {
+      resetSetTaggingState(appState.tagState, { keepSet1Baselines: true });
+      for (let i = 0; i < preIdx; i++) {
+        stepSetTagging(appState.tagState, appState.replayFrames[i]);
+      }
+      appState.history = appState.replayFrames.slice(0, preIdx).map((f) => ({ ...f, source: 'replay' }));
+      ingestPacket(appState.replayFrames[preIdx], 'replay', { silent: true });
+      appState.replayIdx = preIdx + 1;
+      el.replayScrub.value = String(preIdx);
+      el.replayTimeLbl.textContent = `${preIdx + 1} / ${appState.replayFrames.length}`;
+    }
+  });
+}
