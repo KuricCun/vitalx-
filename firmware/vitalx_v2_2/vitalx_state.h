@@ -117,8 +117,10 @@ public:
         hrAt60_            = 0.0f;
         rmssdAt30_         = 0.0f;
 
-        latchedTotalRestSec_ = 0;
-        restRemainingSec_    = 0;
+        latchedTotalRestSec_   = 0;
+        displayedTotalRestSec_ = 0;
+        lastSlewMs_            = 0;
+        restRemainingSec_      = 0;
         mlRestPredSec_       = 0;
         restSource_          = REST_SRC_NONE;
         ckpt30Done_          = false;
@@ -192,6 +194,7 @@ public:
                 state_ = STATE_REST;
                 restRemainingSec_ = 0;
                 latchedTotalRestSec_ = 0;
+                displayedTotalRestSec_ = 0;
                 restSource_ = REST_SRC_NONE;
                 setToast("READY / REST", nowMs, 1800);
                 return true;
@@ -210,6 +213,8 @@ public:
                 recoStartMs_ = 0;
                 restRemainingSec_ = 0;
                 latchedTotalRestSec_ = 0;
+                displayedTotalRestSec_ = 0;
+                lastSlewMs_ = 0;
                 mlRestPredSec_ = 0;
                 tutSec_ = 0;
                 cleanPeakHr_ = 0;
@@ -339,12 +344,24 @@ public:
                     ckpt60Done_ = true;
                 }
 
-                // 6. Strictly monotonic countdown between checkpoints
-                int rem = latchedTotalRestSec_ - elapsedSec;
+                // 6. Smoothly glide displayed target toward latched target (<= 3 s/s)
+                //    so checkpoint updates (T30/T60) never look like an abrupt glitchy jump.
+                if (displayedTotalRestSec_ != latchedTotalRestSec_ &&
+                    (lastSlewMs_ == 0u || (int32_t)(nowMs - lastSlewMs_) >= 333)) {
+                    lastSlewMs_ = nowMs;
+                    if (displayedTotalRestSec_ > latchedTotalRestSec_) {
+                        --displayedTotalRestSec_;
+                    } else {
+                        ++displayedTotalRestSec_;
+                    }
+                }
+
+                // 7. Strictly monotonic countdown between checkpoints
+                int rem = displayedTotalRestSec_ - elapsedSec;
                 if (rem < 0) rem = 0;
                 restRemainingSec_ = rem;
 
-                if (restRemainingSec_ == 0 && elapsedSec >= 10) {
+                if (restRemainingSec_ == 0 && (latchedTotalRestSec_ - elapsedSec) <= 0 && elapsedSec >= 10) {
                     state_ = STATE_REST;
                     recoCooldownUntilMs_ = nowMs + 15000u;
                     restSource_ = REST_SRC_NONE;
@@ -407,6 +424,8 @@ private:
         mlRestPredSec_ = 0;
         restRemainingSec_ = 0;
         latchedTotalRestSec_ = 0;
+        displayedTotalRestSec_ = 0;
+        lastSlewMs_ = 0;
         restSource_ = REST_SRC_NONE;
     }
 
@@ -443,6 +462,8 @@ private:
         int driftAdj = (int)(1.5f * fmaxf(0.0f, cvDrift_));
 
         latchedTotalRestSec_ = clampi(baseSec + tutAdj + setAdj + driftAdj, MIN_REST_SEC, MAX_REST_SEC);
+        displayedTotalRestSec_ = latchedTotalRestSec_;
+        lastSlewMs_ = nowMs;
         restRemainingSec_ = latchedTotalRestSec_;
         restSource_ = REST_SRC_BASE;
     }
@@ -514,18 +535,31 @@ private:
 
         bool qualityOk = (t30WinCount_ >= 1 || dsp.sqi >= 50.0f);
         float pred = qualityOk ? vitalx_predict_t30(x30) : -1.0f;
+        int prevTarget = latchedTotalRestSec_;
 
         if (pred >= (float)MIN_REST_SEC && pred <= (float)MAX_REST_SEC) {
             mlRestPredSec_ = (int)(pred + 0.5f);
-            // Latch once at t=30s; never drop below elapsed + 10s unless almost done
-            latchedTotalRestSec_ = clampi(mlRestPredSec_, elapsedSec + 10, MAX_REST_SEC);
+            // Bounded T30 update (+-25s max step) so countdown never shocks the user
+            int bounded = clampi(mlRestPredSec_, prevTarget - 25, prevTarget + 25);
+            latchedTotalRestSec_ = clampi(bounded, elapsedSec + 10, MAX_REST_SEC);
             restSource_ = REST_SRC_ML_T30;
-            setToast("ML-T30 LATCHED", nowMs, 2000);
+            int delta = latchedTotalRestSec_ - prevTarget;
+            char tbuf[24];
+            if (delta != 0) snprintf(tbuf, sizeof(tbuf), "ML-T30 %+ds", delta);
+            else            snprintf(tbuf, sizeof(tbuf), "ML-T30 OK");
+            setToast(tbuf, nowMs, 2200);
         } else {
             float fb = fallbackPhysRest(hrAt30_, 30.0f, rmssdAt30_);
-            latchedTotalRestSec_ = clampi((int)(fb + 0.5f), elapsedSec + 10, MAX_REST_SEC);
+            int bounded = clampi((int)(fb + 0.5f), prevTarget - 25, prevTarget + 25);
+            latchedTotalRestSec_ = clampi(bounded, elapsedSec + 10, MAX_REST_SEC);
             restSource_ = REST_SRC_FALLBK;
+            int delta = latchedTotalRestSec_ - prevTarget;
+            char tbuf[24];
+            if (delta != 0) snprintf(tbuf, sizeof(tbuf), "PHYS-30 %+ds", delta);
+            else            snprintf(tbuf, sizeof(tbuf), "PHYS-30 OK");
+            setToast(tbuf, nowMs, 2000);
         }
+        lastSlewMs_ = nowMs;
     }
 
     void runCheckpointT60(const DspOutput& dsp, int elapsedSec, uint32_t nowMs) {
@@ -557,17 +591,31 @@ private:
 
         bool qualityOk = (t60WinCount_ >= 1 || dsp.sqi >= 50.0f);
         float pred = qualityOk ? vitalx_predict_t60(x60) : -1.0f;
+        int prevTarget = latchedTotalRestSec_;
 
         if (pred >= (float)MIN_REST_SEC && pred <= (float)MAX_REST_SEC) {
             mlRestPredSec_ = (int)(pred + 0.5f);
-            latchedTotalRestSec_ = clampi(mlRestPredSec_, elapsedSec + 5, MAX_REST_SEC);
+            // Bounded T60 final refinement (+-20s max step)
+            int bounded = clampi(mlRestPredSec_, prevTarget - 20, prevTarget + 20);
+            latchedTotalRestSec_ = clampi(bounded, elapsedSec + 5, MAX_REST_SEC);
             restSource_ = REST_SRC_ML_T60;
-            setToast("ML-T60 LATCHED", nowMs, 2000);
+            int delta = latchedTotalRestSec_ - prevTarget;
+            char tbuf[24];
+            if (delta != 0) snprintf(tbuf, sizeof(tbuf), "ML-T60 %+ds", delta);
+            else            snprintf(tbuf, sizeof(tbuf), "ML-T60 OK");
+            setToast(tbuf, nowMs, 2200);
         } else {
             float fb = fallbackPhysRest(hrAt60_, 60.0f, rmssdAt30_);
-            latchedTotalRestSec_ = clampi((int)(fb + 0.5f), elapsedSec + 5, MAX_REST_SEC);
+            int bounded = clampi((int)(fb + 0.5f), prevTarget - 20, prevTarget + 20);
+            latchedTotalRestSec_ = clampi(bounded, elapsedSec + 5, MAX_REST_SEC);
             restSource_ = REST_SRC_FALLBK;
+            int delta = latchedTotalRestSec_ - prevTarget;
+            char tbuf[24];
+            if (delta != 0) snprintf(tbuf, sizeof(tbuf), "PHYS-60 %+ds", delta);
+            else            snprintf(tbuf, sizeof(tbuf), "PHYS-60 OK");
+            setToast(tbuf, nowMs, 2000);
         }
+        lastSlewMs_ = nowMs;
     }
 
     TelemetrySnapshot buildSnapshot(const DspOutput& dsp) const {
@@ -578,7 +626,7 @@ private:
         s.pi           = dsp.piPct;
         s.state        = state_;
         s.restSec      = restRemainingSec_;
-        s.restTotalSec = latchedTotalRestSec_;
+        s.restTotalSec = displayedTotalRestSec_;
         s.exType       = exType_;
         s.tutSec       = tutSec_;
         s.cleanPeakHr  = cleanPeakHr_;
@@ -620,6 +668,8 @@ private:
     float    rmssdAt30_;
 
     int        latchedTotalRestSec_;
+    int        displayedTotalRestSec_;
+    uint32_t   lastSlewMs_;
     int        restRemainingSec_;
     int        mlRestPredSec_;
     RestSource restSource_;
