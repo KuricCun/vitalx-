@@ -1,2 +1,0 @@
-session_day,data_origin,ex_type_str,ex_type,set_idx,tut_sec,hr_rest,clean_peak_hr,hr_reserve_pct,hr_at_30s,hrr30,rmssd_at_30s,hr_at_60s,hrr60,cv_drift,t_phys_sec,rest_given_sec,reps_set1,reps_next_set,rep_retention_pct,rpe_1_10,next_set_ready,sqi_mean,ml_rest_pred
-2026-12-05,real_user_session,PULLUP,1.0,1,31,68.0,104.0,28.35,86.0,18,61.1,104.0,0,-5.00,60.0,60.0,10,10,100.0,8,1,49.9,0
