@@ -356,27 +356,38 @@ button, input, select {
 }
 
 .status-toast {
-  padding: 10px 18px;
-  font-size: 0.84rem;
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 130;
+  width: min(560px, calc(100vw - 24px));
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 0.86rem;
   font-weight: 600;
-  border-bottom: 1px solid var(--border);
-  background: rgba(37, 99, 235, 0.14);
+  text-align: center;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: rgba(11, 17, 28, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
   color: #bfdbfe;
 }
 .status-toast.hidden { display: none; }
 .status-toast.good {
-  background: rgba(16, 185, 129, 0.14);
-  border-bottom-color: rgba(16, 185, 129, 0.38);
+  background: rgba(6, 40, 28, 0.96);
+  border-color: rgba(16, 185, 129, 0.6);
   color: #a7f3d0;
 }
 .status-toast.warn {
-  background: rgba(245, 158, 11, 0.14);
-  border-bottom-color: rgba(245, 158, 11, 0.38);
+  background: rgba(45, 28, 6, 0.96);
+  border-color: rgba(245, 158, 11, 0.6);
   color: #fde68a;
 }
 .status-toast.danger {
-  background: rgba(244, 63, 94, 0.16);
-  border-bottom-color: rgba(244, 63, 94, 0.42);
+  background: rgba(54, 12, 22, 0.96);
+  border-color: rgba(244, 63, 94, 0.65);
   color: #fecdd3;
 }
 

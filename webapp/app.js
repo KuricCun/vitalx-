@@ -993,7 +993,22 @@ function isMobileOrWebView() {
   const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
   const platform = (typeof navigator !== 'undefined' && navigator.platform) || '';
   const maxTouch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints) || 0;
-  return /iPad|iPhone|iPod|Android|Bluefy|WebBLE/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+  const hasTouchEvent = typeof window !== 'undefined' && 'ontouchstart' in window;
+  const coarsePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const forcedMobile = typeof document !== 'undefined' && document.body?.classList?.contains('force-mobile');
+  const narrowViewport = typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth <= 900;
+  return (
+    /iPad|iPhone|iPod|Android|Bluefy|WebBLE/i.test(ua) ||
+    (platform === 'MacIntel' && maxTouch > 1) ||
+    maxTouch > 0 ||
+    hasTouchEvent ||
+    coarsePointer ||
+    forcedMobile ||
+    narrowViewport
+  );
 }
 
 // ============================================================================
@@ -1086,17 +1101,21 @@ function renderSetsTable() {
 }
 
 function downloadTextFile(filename, content) {
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // Delay revocation so iOS WebKit / slower mobile browsers do not abort reads before download starts
-  setTimeout(() => URL.revokeObjectURL(url), 15000);
+  try {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Delay revocation so iOS WebKit / slower mobile browsers do not abort reads before download starts
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  } catch (err) {
+    console.warn('Download trigger failed:', err);
+  }
 }
 
 function openExportModal(filename, content, noteText) {
@@ -1401,7 +1420,6 @@ el.btnExportSets.addEventListener('click', () => {
     return;
   }
   const payload = buildSetsExportPayload();
-  downloadTextFile(payload.filename, payload.content);
 
   if (isMobileOrWebView()) {
     const mobileNote = payload.isDemoOnly
@@ -1411,6 +1429,8 @@ el.btnExportSets.addEventListener('click', () => {
     showStatusToast('Mobile CSV ready — tap Share / Save to Files or Copy CSV (auto-saved on this device).', 'good', 5000);
     return;
   }
+
+  downloadTextFile(payload.filename, payload.content);
 
   if (!payload.isDemoOnly) {
     if (payload.excludedDemoCount > 0) {
@@ -1453,7 +1473,6 @@ el.btnExportTelemetry.addEventListener('click', () => {
   const stamp = makeLocalFilenameStamp();
   const filename = `vitalx_telemetry_${stamp}.csv`;
   const csv = buildTelemetryCsv(data);
-  downloadTextFile(filename, csv);
   if (isMobileOrWebView()) {
     openExportModal(
       filename,
@@ -1463,6 +1482,7 @@ el.btnExportTelemetry.addEventListener('click', () => {
     showStatusToast('Mobile stream CSV ready — use Share / Save to Files or Copy CSV below.', 'good', 4800);
     return;
   }
+  downloadTextFile(filename, csv);
   showStatusToast(`Exported ${data.length} telemetry packet(s) to ${filename}.`, 'good');
 });
 
