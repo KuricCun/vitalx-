@@ -116,6 +116,8 @@ const appState = {
   serialWriter: null,
   serialKeepReading: false,
   toastTimer: null,
+  pendingExport: null,
+  clearSetsArmTimer: null,
 
   recording: false,
   recordedStream: [],
@@ -197,7 +199,17 @@ const el = {
 
   recCountPill: $('recCountPill'),
   btnExportSets: $('btnExportSets'),
+  btnCopySets: $('btnCopySets'),
   btnExportTelemetry: $('btnExportTelemetry'),
+  btnClearSets: $('btnClearSets'),
+  exportModal: $('exportModal'),
+  exportModalFilename: $('exportModalFilename'),
+  exportModalNote: $('exportModalNote'),
+  exportModalText: $('exportModalText'),
+  btnExportShare: $('btnExportShare'),
+  btnExportCopy: $('btnExportCopy'),
+  btnExportDirectDl: $('btnExportDirectDl'),
+  btnExportModalClose: $('btnExportModalClose'),
   setTagHint: $('setTagHint'),
   inpRepsDone: $('inpRepsDone'),
   inpRpe: $('inpRpe'),
@@ -340,6 +352,7 @@ async function sendWatchCommand(cmd) {
     el.btnExPull.classList.remove('active');
   } else if (cmd === 'T') {
     resetSetTaggingState(appState.tagState);
+    persistBaselines();
     appState.userEditedRest = false;
     updateSetTagHint();
     showStatusToast('Session reset (T) sent to watch.', 'info');
@@ -934,6 +947,56 @@ function drawLineChart(canvas, seriesList, yTicks = []) {
 }
 
 // ============================================================================
+// DEVICE STORAGE PERSISTENCE & MOBILE EXPORT BACKUP
+// ============================================================================
+const STORAGE_KEY_SETS = 'vitalx_v2_saved_sets';
+const STORAGE_KEY_BASELINES = 'vitalx_v2_saved_baselines';
+
+function persistRealSets() {
+  try {
+    const realSets = appState.loggedSets.filter((s) => s.dataOrigin !== 'replay_demo');
+    localStorage.setItem(STORAGE_KEY_SETS, JSON.stringify(realSets));
+  } catch {}
+}
+
+function persistBaselines() {
+  try {
+    localStorage.setItem(STORAGE_KEY_BASELINES, JSON.stringify(appState.tagState.set1RepsByEx || {}));
+  } catch {}
+}
+
+function restorePersistedSets() {
+  try {
+    const rawSets = localStorage.getItem(STORAGE_KEY_SETS);
+    if (rawSets) {
+      const parsed = JSON.parse(rawSets);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter(
+          (s) => s && typeof s === 'object' && Number.isFinite(Number(s.cleanPeak)) && Number.isFinite(Number(s.restGivenSec))
+        );
+        if (valid.length > 0) {
+          appState.loggedSets = valid;
+        }
+      }
+    }
+    const rawBase = localStorage.getItem(STORAGE_KEY_BASELINES);
+    if (rawBase) {
+      const parsedBase = JSON.parse(rawBase);
+      if (parsedBase && typeof parsedBase === 'object' && !Array.isArray(parsedBase)) {
+        appState.tagState.set1RepsByEx = parsedBase;
+      }
+    }
+  } catch {}
+}
+
+function isMobileOrWebView() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const platform = (typeof navigator !== 'undefined' && navigator.platform) || '';
+  const maxTouch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints) || 0;
+  return /iPad|iPhone|iPod|Android|Bluefy|WebBLE/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+}
+
+// ============================================================================
 // TINYML SET TAGGING & CSV EXPORT
 // ============================================================================
 function logCurrentSet() {
@@ -960,6 +1023,7 @@ function logCurrentSet() {
   });
 
   if (res.kind === 'baseline_saved') {
+    persistBaselines();
     appState.userEditedRest = false;
     updateSetTagHint();
     showStatusToast(
@@ -976,6 +1040,7 @@ function logCurrentSet() {
   }
 
   appState.loggedSets.push(res.entry);
+  persistRealSets();
   appState.userEditedRest = false;
   renderSetsTable();
   updateSetTagHint();
@@ -1026,10 +1091,99 @@ function downloadTextFile(filename, content) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  // Delay revocation so iOS WebKit / slower mobile browsers do not abort reads before download starts
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+}
+
+function openExportModal(filename, content, noteText) {
+  if (!el.exportModal) return;
+  appState.pendingExport = { filename, content };
+  el.exportModalFilename.textContent = filename;
+  el.exportModalNote.textContent = noteText;
+  if (content.length > 250000) {
+    const previewLines = content.split('\n').slice(0, 60).join('\n');
+    el.exportModalText.value = `${previewLines}\n\n# ... truncated preview (${content.length} chars total); Share / Copy exports the full CSV.`;
+  } else {
+    el.exportModalText.value = content;
+  }
+  if (el.btnExportCopy) el.btnExportCopy.textContent = 'Copy CSV Text';
+  el.exportModal.classList.remove('hidden');
+}
+
+function closeExportModal() {
+  if (!el.exportModal) return;
+  el.exportModal.classList.add('hidden');
+}
+
+async function copyPendingCsvText() {
+  const text = appState.pendingExport?.content || el.exportModalText?.value || '';
+  if (!text) return;
+  let copied = false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {}
+  }
+  if (!copied) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    try {
+      copied = document.execCommand('copy');
+    } catch {}
+    document.body.removeChild(ta);
+  }
+  if (copied) {
+    if (el.btnExportCopy) {
+      el.btnExportCopy.textContent = 'Copied CSV!';
+      setTimeout(() => {
+        if (el.btnExportCopy) el.btnExportCopy.textContent = 'Copy CSV Text';
+      }, 2500);
+    }
+    showStatusToast('CSV text copied to clipboard — paste into Notes/Files/GitHub.', 'good', 4500);
+  } else {
+    if (el.exportModalText) {
+      el.exportModalText.focus();
+      el.exportModalText.select();
+    }
+    showStatusToast('Auto-copy blocked — tap & hold inside the box below to Select All & Copy.', 'warn', 5000);
+  }
+}
+
+async function sharePendingCsv() {
+  const pending = appState.pendingExport;
+  if (!pending) return;
+  if (typeof navigator.share !== 'function') {
+    showStatusToast('System Share is unavailable here — tap "Copy CSV Text" instead.', 'warn', 4200);
+    return;
+  }
+  try {
+    if (typeof File === 'function') {
+      const file = new File([pending.content], pending.filename, { type: 'text/csv' });
+      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: pending.filename, files: [file] });
+        showStatusToast(`Shared ${pending.filename}.`, 'good');
+        return;
+      }
+    }
+    await navigator.share({ title: pending.filename, text: pending.content });
+    showStatusToast(`Shared ${pending.filename} text.`, 'good');
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showStatusToast('Share sheet failed — tap "Copy CSV Text" to save safely.', 'warn', 4500);
+  }
 }
 
 // ============================================================================
@@ -1219,35 +1373,75 @@ function makeLocalFilenameStamp(date = new Date()) {
   return `${formatLocalDate(date)}_${hh}-${mm}-${ss}`;
 }
 
+function buildSetsExportPayload() {
+  const realSets = appState.loggedSets.filter((s) => s.dataOrigin !== 'replay_demo');
+  const demoSets = appState.loggedSets.filter((s) => s.dataOrigin === 'replay_demo');
+  const stamp = makeLocalFilenameStamp();
+  if (realSets.length > 0) {
+    return {
+      filename: `vitalx_sets_${stamp}.csv`,
+      content: buildSetsCsv(realSets),
+      count: realSets.length,
+      isDemoOnly: false,
+      excludedDemoCount: demoSets.length,
+    };
+  }
+  return {
+    filename: `vitalx_demo_sets_${stamp}.csv`,
+    content: buildSetsCsv(demoSets),
+    count: demoSets.length,
+    isDemoOnly: true,
+    excludedDemoCount: 0,
+  };
+}
+
 el.btnExportSets.addEventListener('click', () => {
   if (appState.loggedSets.length === 0) {
     showStatusToast('Log at least one set first using the Set Tagger.', 'warn');
     return;
   }
-  const realSets = appState.loggedSets.filter((s) => s.dataOrigin !== 'replay_demo');
-  const demoSets = appState.loggedSets.filter((s) => s.dataOrigin === 'replay_demo');
-  const stamp = makeLocalFilenameStamp();
+  const payload = buildSetsExportPayload();
+  downloadTextFile(payload.filename, payload.content);
 
-  if (realSets.length > 0) {
-    downloadTextFile(`vitalx_sets_${stamp}.csv`, buildSetsCsv(realSets));
-    if (demoSets.length > 0) {
+  if (isMobileOrWebView()) {
+    const mobileNote = payload.isDemoOnly
+      ? `iPhone Bluefy / mobile WebView often ignores automatic .csv downloads. Tap "Share / Save to Files" or "Copy CSV Text" below (demo-only file: do NOT place in ml/data/real/).`
+      : `iPhone Bluefy / mobile WebView often ignores automatic .csv downloads. Tap "Share / Save to Files" (choose Save to Files) or "Copy CSV Text" below. Your ${payload.count} set(s) are also auto-saved on this device.`;
+    openExportModal(payload.filename, payload.content, mobileNote);
+    showStatusToast('Mobile CSV ready — tap Share / Save to Files or Copy CSV (auto-saved on this device).', 'good', 5000);
+    return;
+  }
+
+  if (!payload.isDemoOnly) {
+    if (payload.excludedDemoCount > 0) {
       showStatusToast(
-        `Exported ${realSets.length} real set(s) to vitalx_sets_${stamp}.csv; excluded ${demoSets.length} Demo Replay set(s).`,
+        `Exported ${payload.count} real set(s) to ${payload.filename}; excluded ${payload.excludedDemoCount} Demo Replay set(s).`,
         'warn',
         4500
       );
     } else {
-      showStatusToast(`Exported ${realSets.length} real set(s) to vitalx_sets_${stamp}.csv.`, 'good');
+      showStatusToast(`Exported ${payload.count} real set(s) to ${payload.filename}.`, 'good');
     }
     return;
   }
 
-  downloadTextFile(`vitalx_demo_sets_${stamp}.csv`, buildSetsCsv(demoSets));
   showStatusToast(
-    `Exported demo-only CSV (vitalx_demo_sets_${stamp}.csv, data_origin=replay_demo) — do NOT place in ml/data/real/.`,
+    `Exported demo-only CSV (${payload.filename}, data_origin=replay_demo) — do NOT place in ml/data/real/.`,
     'warn',
     5500
   );
+});
+
+el.btnCopySets.addEventListener('click', () => {
+  if (appState.loggedSets.length === 0) {
+    showStatusToast('Log at least one set first using the Set Tagger.', 'warn');
+    return;
+  }
+  const payload = buildSetsExportPayload();
+  const note = payload.isDemoOnly
+    ? `Demo-only CSV preview (${payload.count} set(s), data_origin=replay_demo). Do NOT place in ml/data/real/.`
+    : `Ready to save ${payload.count} real set(s) safely on iPhone/Desktop via Share / Save to Files or Copy CSV Text.`;
+  openExportModal(payload.filename, payload.content, note);
 });
 
 el.btnExportTelemetry.addEventListener('click', () => {
@@ -1257,12 +1451,72 @@ el.btnExportTelemetry.addEventListener('click', () => {
     return;
   }
   const stamp = makeLocalFilenameStamp();
-  downloadTextFile(`vitalx_telemetry_${stamp}.csv`, buildTelemetryCsv(data));
-  showStatusToast(`Exported ${data.length} telemetry packet(s) to vitalx_telemetry_${stamp}.csv.`, 'good');
+  const filename = `vitalx_telemetry_${stamp}.csv`;
+  const csv = buildTelemetryCsv(data);
+  downloadTextFile(filename, csv);
+  if (isMobileOrWebView()) {
+    openExportModal(
+      filename,
+      csv,
+      `iPhone Bluefy / mobile WebView often ignores automatic .csv downloads. Tap "Share / Save to Files" or "Copy CSV Text" to save ${data.length} packet(s).`
+    );
+    showStatusToast('Mobile stream CSV ready — use Share / Save to Files or Copy CSV below.', 'good', 4800);
+    return;
+  }
+  showStatusToast(`Exported ${data.length} telemetry packet(s) to ${filename}.`, 'good');
 });
 
-// Initial blank TFT render & set-tagger prompt
+el.btnClearSets.addEventListener('click', () => {
+  if (appState.loggedSets.length === 0 && Object.keys(appState.tagState.set1RepsByEx || {}).length === 0) {
+    showStatusToast('No saved sets to clear.', 'info');
+    return;
+  }
+  if (!el.btnClearSets.classList.contains('btn-coral')) {
+    el.btnClearSets.classList.add('btn-coral');
+    el.btnClearSets.textContent = 'Confirm Clear?';
+    if (appState.clearSetsArmTimer) clearTimeout(appState.clearSetsArmTimer);
+    appState.clearSetsArmTimer = setTimeout(() => {
+      el.btnClearSets.classList.remove('btn-coral');
+      el.btnClearSets.textContent = 'Clear Sets';
+    }, 4000);
+    return;
+  }
+  if (appState.clearSetsArmTimer) clearTimeout(appState.clearSetsArmTimer);
+  el.btnClearSets.classList.remove('btn-coral');
+  el.btnClearSets.textContent = 'Clear Sets';
+  appState.loggedSets = [];
+  resetSetTaggingState(appState.tagState);
+  persistRealSets();
+  persistBaselines();
+  renderSetsTable();
+  updateSetTagHint();
+  showStatusToast('Cleared saved sets and Set 1 baselines from this device.', 'info');
+});
+
+el.btnExportShare.addEventListener('click', sharePendingCsv);
+el.btnExportCopy.addEventListener('click', copyPendingCsvText);
+el.btnExportDirectDl.addEventListener('click', () => {
+  if (!appState.pendingExport) return;
+  downloadTextFile(appState.pendingExport.filename, appState.pendingExport.content);
+  showStatusToast(`Triggered browser download for ${appState.pendingExport.filename}.`, 'info');
+});
+el.btnExportModalClose.addEventListener('click', closeExportModal);
+el.exportModal.addEventListener('click', (ev) => {
+  if (ev.target === el.exportModal) closeExportModal();
+});
+window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && el.exportModal && !el.exportModal.classList.contains('hidden')) {
+    closeExportModal();
+  }
+});
+
+// Restore persisted real workout sets on startup, then render initial UI
+restorePersistedSets();
+renderSetsTable();
 updateSetTagHint();
+if (appState.loggedSets.length > 0) {
+  showStatusToast(`Restored ${appState.loggedSets.length} saved set(s) from device storage.`, 'info', 4200);
+}
 renderTftMirror({
   bpm: 0, hrv: 0, spo2: 0, pi: 0, state: 'NONE', restSec: 0,
   exType: 'PULLUP', tut: 0, cleanPeak: 0, hrr30: 0, hrr60: 0, cvDrift: 0, sqi: 0, mlRest: 0,

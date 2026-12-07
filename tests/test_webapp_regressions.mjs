@@ -131,4 +131,26 @@ check('Bug 5: toggleBle re-checks gatt.connected before committing the device', 
   assert.ok(guard > 0 && commit > guard, 'connected check must precede bleDevice commit');
 });
 
+// Mobile CSV Export & Persistence Regressions (iPhone Bluefy WKWebView)
+check('Mobile Export: downloadTextFile delays URL.revokeObjectURL instead of synchronous revoke', () => {
+  const start = appJs.indexOf('function downloadTextFile(');
+  const body = appJs.slice(start, start + 600);
+  assert.match(body, /setTimeout\(\(\) => URL\.revokeObjectURL\(url\),\s*15000\)/);
+  assert.doesNotMatch(body, /document\.body\.removeChild\(a\);\s*URL\.revokeObjectURL\(url\)/);
+});
+
+check('Mobile Persistence: localStorage persists real sets while excluding replay_demo rows', () => {
+  const start = appJs.indexOf('function persistRealSets(');
+  const body = appJs.slice(start, start + 500);
+  assert.match(body, /dataOrigin !== 'replay_demo'/);
+  assert.match(body, /localStorage\.setItem\(STORAGE_KEY_SETS/);
+  assert.ok(appJs.includes("STORAGE_KEY_SETS = 'vitalx_v2_saved_sets'"));
+});
+
+check('Mobile Export: share/copy modal fallback is wired for mobile/WebView', () => {
+  assert.ok(appJs.includes('function openExportModal('));
+  assert.ok(appJs.includes('navigator.share'));
+  assert.ok(appJs.includes("document.execCommand('copy')"));
+});
+
 console.log(`\n[PASS] All ${passed} Web App regression checks passed.`);

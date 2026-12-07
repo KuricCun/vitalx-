@@ -261,7 +261,9 @@
           <div class="tagger-actions">
             <span class="status-pill" id="recCountPill">0 pkts &middot; 0 sets</span>
             <button class="btn btn-emerald" id="btnExportSets">Export Sets CSV</button>
+            <button class="btn" id="btnCopySets" title="Open CSV text to copy or share on mobile">Copy / Share CSV</button>
             <button class="btn" id="btnExportTelemetry">Export Stream CSV</button>
+            <button class="btn btn-subtle" id="btnClearSets" title="Clear saved sets on this device">Clear Sets</button>
           </div>
         </div>
 
@@ -318,6 +320,25 @@
       </div>
     </section>
   </main>
+
+  <div class="modal-backdrop hidden" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="card modal-card">
+      <div class="modal-header">
+        <div class="card-title-wrap">
+          <h2 class="card-title" id="exportModalTitle">CSV Export &amp; Mobile Backup</h2>
+          <span class="mono-chip" id="exportModalFilename">vitalx_sets.csv</span>
+        </div>
+        <button class="btn" id="btnExportModalClose">Close</button>
+      </div>
+      <div class="modal-note" id="exportModalNote"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="btnExportShare">Share / Save to Files</button>
+        <button class="btn btn-emerald" id="btnExportCopy">Copy CSV Text</button>
+        <button class="btn" id="btnExportDirectDl">Download .csv</button>
+      </div>
+      <textarea id="exportModalText" class="modal-textarea" readonly rows="10" aria-label="CSV content"></textarea>
+    </div>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>
