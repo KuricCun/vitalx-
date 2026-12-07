@@ -1,0 +1,4 @@
+session_day,data_origin,ex_type_str,ex_type,set_idx,tut_sec,hr_rest,clean_peak_hr,hr_reserve_pct,hr_at_30s,hrr30,rmssd_at_30s,hr_at_60s,hrr60,cv_drift,t_phys_sec,rest_given_sec,reps_set1,reps_next_set,rep_retention_pct,rpe_1_10,next_set_ready,sqi_mean,ml_rest_pred
+2026-12-07,real_user_session,PULLUP,1.0,1,35,75.0,91.0,13.33,99.0,-8,24.0,96.0,-5,3.60,139.0,139.0,12,10,83.3,8,1,47.8,79
+2026-12-07,real_user_session,PULLUP,1.0,2,29,75.9,113.0,31.15,105.0,8,22.2,91.0,22,8.70,71.0,97.0,12,8,66.7,8,1,57.9,83
+2026-12-07,real_user_session,PULLUP,1.0,3,31,77.5,106.0,24.26,99.0,7,21.5,95.0,11,8.70,63.0,122.0,12,7,58.3,8,1,57.0,83
