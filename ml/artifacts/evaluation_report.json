@@ -1,83 +1,83 @@
 {
   "backend": "pure-python-cart",
-  "n_records": 192,
-  "n_days": 16,
-  "data_origin": "bootstrap_synthetic_v1",
+  "n_records": 202,
+  "n_days": 18,
+  "data_origin": "bootstrap_synthetic_v1+real_user_session",
   "checkpoints": {
     "t30": {
-      "selected_model": "ExtraTrees",
+      "selected_model": "GradientBoosting",
       "cv_scores": {
         "Baseline_ExpDecay": {
-          "mae": 10.806,
-          "rmse": 16.709,
-          "r2": 0.6778,
-          "max_err": 60.504
+          "mae": 11.293,
+          "rmse": 17.452,
+          "r2": 0.7343,
+          "max_err": 69.487
         },
         "Ridge": {
-          "mae": 12.6,
-          "rmse": 15.66,
-          "r2": 0.717,
-          "max_err": 53.676
+          "mae": 13.882,
+          "rmse": 18.029,
+          "r2": 0.7165,
+          "max_err": 69.239
         },
         "RandomForest": {
-          "mae": 6.51,
-          "rmse": 10.015,
-          "r2": 0.8842,
-          "max_err": 37.458
+          "mae": 8.174,
+          "rmse": 13.219,
+          "r2": 0.8476,
+          "max_err": 53.151
         },
         "ExtraTrees": {
-          "mae": 6.426,
-          "rmse": 9.758,
-          "r2": 0.8901,
-          "max_err": 38.482
+          "mae": 8.282,
+          "rmse": 13.732,
+          "r2": 0.8355,
+          "max_err": 60.262
         },
         "GradientBoosting": {
-          "mae": 6.676,
-          "rmse": 9.581,
-          "r2": 0.8941,
-          "max_err": 35.849
+          "mae": 8.105,
+          "rmse": 12.322,
+          "r2": 0.8676,
+          "max_err": 62.574
         }
       },
       "ablation": {
         "Full Features": {
-          "mae": 6.426,
-          "rmse": 9.758,
-          "r2": 0.8901,
-          "max_err": 38.482
+          "mae": 8.105,
+          "rmse": 12.322,
+          "r2": 0.8676,
+          "max_err": 62.574
         },
         "No HRV (drop rmssd_at_30s)": {
-          "mae": 6.432,
-          "rmse": 9.753,
-          "r2": 0.8902,
-          "max_err": 38.511
+          "mae": 7.968,
+          "rmse": 12.069,
+          "r2": 0.8729,
+          "max_err": 62.628
         },
         "No CVDrift (drop cv_drift, set_idx)": {
-          "mae": 6.758,
-          "rmse": 9.885,
-          "r2": 0.8872,
-          "max_err": 33.277
+          "mae": 9.363,
+          "rmse": 14.896,
+          "r2": 0.8064,
+          "max_err": 67.965
         },
         "No Exercise/TUT (drop ex_type, tut_sec)": {
-          "mae": 6.232,
-          "rmse": 9.523,
-          "r2": 0.8953,
-          "max_err": 35.831
+          "mae": 8.087,
+          "rmse": 12.514,
+          "r2": 0.8634,
+          "max_err": 66.906
         },
         "HR-Only (peak + hrr + hr_at_t)": {
-          "mae": 6.639,
-          "rmse": 9.877,
-          "r2": 0.8874,
-          "max_err": 34.414
+          "mae": 9.277,
+          "rmse": 15.173,
+          "r2": 0.7992,
+          "max_err": 70.407
         }
       },
       "export": {
-        "path": "C:\\Users\\vncth\\.gemini\\antigravity\\scratch\\vitalx\\firmware\\vitalx_v2_2\\vitalx_model_t30.h",
+        "path": "C:\\Users\\vncth\\Downloads\\vitalx--main\\firmware\\vitalx_v2_2\\vitalx_model_t30.h",
         "model_id": "t30",
-        "model_kind": "ExtraTrees (pure-python-cart)",
+        "model_kind": "GradientBoosting (pure-python-cart)",
         "n_features": 9,
-        "n_trees": 28,
-        "n_nodes": 1700,
-        "flash_bytes": 15356
+        "n_trees": 40,
+        "n_nodes": 570,
+        "flash_bytes": 5210
       },
       "features": [
         "ex_type",
@@ -92,79 +92,79 @@
       ]
     },
     "t60": {
-      "selected_model": "ExtraTrees",
+      "selected_model": "RandomForest",
       "cv_scores": {
         "Baseline_ExpDecay": {
-          "mae": 6.23,
-          "rmse": 9.864,
-          "r2": 0.8877,
-          "max_err": 41.06
+          "mae": 6.722,
+          "rmse": 11.152,
+          "r2": 0.8915,
+          "max_err": 55.724
         },
         "Ridge": {
-          "mae": 12.21,
-          "rmse": 15.085,
-          "r2": 0.7374,
-          "max_err": 48.085
+          "mae": 12.909,
+          "rmse": 16.307,
+          "r2": 0.768,
+          "max_err": 59.87
         },
         "RandomForest": {
-          "mae": 5.687,
-          "rmse": 8.562,
-          "r2": 0.9154,
-          "max_err": 33.041
+          "mae": 7.273,
+          "rmse": 12.389,
+          "r2": 0.8661,
+          "max_err": 68.718
         },
         "ExtraTrees": {
-          "mae": 5.611,
-          "rmse": 8.589,
-          "r2": 0.9149,
-          "max_err": 34.327
+          "mae": 7.585,
+          "rmse": 13.222,
+          "r2": 0.8475,
+          "max_err": 60.145
         },
         "GradientBoosting": {
-          "mae": 5.965,
-          "rmse": 8.67,
-          "r2": 0.9133,
-          "max_err": 35.418
+          "mae": 8.086,
+          "rmse": 13.274,
+          "r2": 0.8463,
+          "max_err": 65.785
         }
       },
       "ablation": {
         "Full Features": {
-          "mae": 5.611,
-          "rmse": 8.589,
-          "r2": 0.9149,
-          "max_err": 34.327
+          "mae": 7.273,
+          "rmse": 12.389,
+          "r2": 0.8661,
+          "max_err": 68.718
         },
         "No HRV (drop rmssd_at_30s)": {
-          "mae": 5.605,
-          "rmse": 8.462,
-          "r2": 0.9174,
-          "max_err": 33.873
+          "mae": 7.255,
+          "rmse": 12.209,
+          "r2": 0.87,
+          "max_err": 64.442
         },
         "No CVDrift (drop cv_drift, set_idx)": {
-          "mae": 5.793,
-          "rmse": 8.659,
-          "r2": 0.9135,
-          "max_err": 36.561
+          "mae": 7.714,
+          "rmse": 13.005,
+          "r2": 0.8525,
+          "max_err": 68.118
         },
         "No Exercise/TUT (drop ex_type, tut_sec)": {
-          "mae": 5.562,
-          "rmse": 8.396,
-          "r2": 0.9187,
-          "max_err": 34.022
+          "mae": 7.144,
+          "rmse": 12.058,
+          "r2": 0.8732,
+          "max_err": 70.294
         },
         "HR-Only (peak + hrr + hr_at_t)": {
-          "mae": 5.625,
-          "rmse": 8.336,
-          "r2": 0.9198,
-          "max_err": 33.906
+          "mae": 7.522,
+          "rmse": 13.109,
+          "r2": 0.8501,
+          "max_err": 71.579
         }
       },
       "export": {
-        "path": "C:\\Users\\vncth\\.gemini\\antigravity\\scratch\\vitalx\\firmware\\vitalx_v2_2\\vitalx_model_t60.h",
+        "path": "C:\\Users\\vncth\\Downloads\\vitalx--main\\firmware\\vitalx_v2_2\\vitalx_model_t60.h",
         "model_id": "t60",
-        "model_kind": "ExtraTrees (pure-python-cart)",
+        "model_kind": "RandomForest (pure-python-cart)",
         "n_features": 11,
-        "n_trees": 28,
-        "n_nodes": 1724,
-        "flash_bytes": 15572
+        "n_trees": 24,
+        "n_nodes": 1480,
+        "flash_bytes": 13368
       },
       "features": [
         "ex_type",
@@ -183,18 +183,18 @@
   },
   "parity": {
     "t30": {
-      "header": "C:\\Users\\vncth\\.gemini\\antigravity\\scratch\\vitalx\\firmware\\vitalx_v2_2\\vitalx_model_t30.h",
-      "n_samples_checked": 192,
-      "max_abs_diff_sec": 3.7e-05,
+      "header": "C:\\Users\\vncth\\Downloads\\vitalx--main\\firmware\\vitalx_v2_2\\vitalx_model_t30.h",
+      "n_samples_checked": 202,
+      "max_abs_diff_sec": 2.1e-05,
       "nan_guard_ok": true,
       "inf_guard_ok": true,
       "bounds_clamp_ok": true,
       "native_compiler_checked": false
     },
     "t60": {
-      "header": "C:\\Users\\vncth\\.gemini\\antigravity\\scratch\\vitalx\\firmware\\vitalx_v2_2\\vitalx_model_t60.h",
-      "n_samples_checked": 192,
-      "max_abs_diff_sec": 5.4e-05,
+      "header": "C:\\Users\\vncth\\Downloads\\vitalx--main\\firmware\\vitalx_v2_2\\vitalx_model_t60.h",
+      "n_samples_checked": 202,
+      "max_abs_diff_sec": 3.9e-05,
       "nan_guard_ok": true,
       "inf_guard_ok": true,
       "bounds_clamp_ok": true,
